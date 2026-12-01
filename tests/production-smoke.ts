@@ -36,6 +36,7 @@ try {
       env: {
         ...process.env,
         NODE_ENV: "production",
+        AUTH_PROVIDER: "local",
         ECMS_NEXT_DIST_DIR: process.env.ECMS_NEXT_DIST_DIR ?? ".next-build",
         PUBLIC_API_URL: origin,
         ADMIN_ORIGIN: origin,

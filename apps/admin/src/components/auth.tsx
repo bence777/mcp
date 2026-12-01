@@ -7,7 +7,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       "checking",
     ),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
   useEffect(() => {
     const expired = () => {
       setCsrfToken("");
@@ -53,7 +54,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     >
       <Heading mb="3">Admin sign in</Heading>
       <Text color="var(--muted)" mb="6">
-        Sign in with your Evolving CMS administrator account.
+        Sign in with the email and password provided by your administrator.
       </Text>
       {state === "checking" ? (
         <Text>Checking session…</Text>
@@ -81,8 +82,44 @@ export function AuthGate({ children }: { children: ReactNode }) {
               />
             </label>
             <ErrorNotice message={error} />
+            {message && <Text role="status">{message}</Text>}
             <Button loading={busy} type="submit">
               Sign in
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={async (event) => {
+                const form = event.currentTarget.closest("form");
+                const email = new FormData(form!).get("email");
+                if (
+                  !email ||
+                  !form!
+                    .querySelector<HTMLInputElement>("input[type=email]")!
+                    .reportValidity()
+                ) {
+                  setError("Enter your email address first");
+                  return;
+                }
+                setBusy(true);
+                setError("");
+                setMessage("");
+                try {
+                  const result = await api<{ message: string }>(
+                    "/auth/reset-password",
+                    "POST",
+                    { email },
+                  );
+                  setMessage(result.message);
+                } catch (error) {
+                  setError((error as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Forgot password?
             </Button>
           </Stack>
         </form>

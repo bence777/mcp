@@ -1,3 +1,4 @@
+import { ProjectMembers } from "../../components/project-members";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import { Button, Grid, Heading, Text } from "@chakra-ui/react";
@@ -38,6 +39,7 @@ export default function ProjectDetails() {
         }
       />
       <ErrorNotice message={error} retry={refresh} />
+      {id && <ProjectMembers projectId={id} />}
       {loading ? (
         <Loading />
       ) : (

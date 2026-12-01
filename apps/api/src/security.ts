@@ -6,9 +6,10 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { Database } from "@evolving/database";
 import { AppError } from "@evolving/core";
+import type { IdentityProvider, VerifiedIdentity } from "./supabase-auth.js";
 import { MCP_SCOPES, type McpScope } from "@evolving/sdk";
 const scrypt = promisify(scryptCallback);
 export const digest = (value: string) =>
@@ -75,14 +76,27 @@ export function serviceOrigin(value: string) {
   return url.origin;
 }
 export class Security {
+  readonly identityProvider?: IdentityProvider;
+  private readonly bootstrapAdminEmail?: string;
   readonly publicUrl: string;
   readonly adminOrigin: string;
   readonly resource: string;
   readonly cookieName: string;
   constructor(
     readonly db: Database,
-    config: { publicUrl?: string; adminOrigin?: string } = {},
+    config: {
+      publicUrl?: string;
+      adminOrigin?: string;
+      identityProvider?: IdentityProvider;
+      bootstrapAdminEmail?: string;
+    } = {},
   ) {
+    this.identityProvider = config.identityProvider;
+    const bootstrap =
+      config.bootstrapAdminEmail ?? process.env.CMS_BOOTSTRAP_ADMIN_EMAIL;
+    this.bootstrapAdminEmail = bootstrap
+      ? z.email().parse(bootstrap.trim().toLowerCase())
+      : undefined;
     this.publicUrl = serviceOrigin(
       config.publicUrl ?? process.env.PUBLIC_API_URL ?? "http://127.0.0.1:4000",
     );
@@ -93,6 +107,107 @@ export class Security {
     this.cookieName = this.publicUrl.startsWith("https:")
       ? "__Host-ecms_session"
       : "ecms_session";
+  }
+  private async createSession(
+    user: { id: string; email: string; registryPublisher: boolean },
+    reply: FastifyReply,
+  ) {
+    const token = secret(),
+      csrf = secret();
+    await this.db.adminSession.create({
+      data: {
+        id: digest(token),
+        userId: user.id,
+        csrfToken: csrf,
+        expiresAt: future(28800),
+      },
+    });
+    reply.header(
+      "Set-Cookie",
+      `${this.cookieName}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=28800${this.publicUrl.startsWith("https:") ? "; Secure" : ""}`,
+    );
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        registryPublisher: user.registryPublisher,
+      },
+      csrfToken: csrf,
+    };
+  }
+  async activeIdentity(user: { supabaseUserId: string | null; email: string }) {
+    if (!this.identityProvider) return !user.supabaseUserId;
+    if (!user.supabaseUserId) return false;
+    const current = await this.identityProvider.user(user.supabaseUserId);
+    return current?.id === user.supabaseUserId && current.email === user.email;
+  }
+  private async provisionIdentity(identity: VerifiedIdentity) {
+    return this.db.$transaction(
+      async (tx) => {
+        // Serialize email linking and one-time owner initialization across serverless instances.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${"auth:provision"}))::text`;
+        const existing =
+          (await tx.adminUser.findUnique({
+            where: { supabaseUserId: identity.id },
+          })) ??
+          (await tx.adminUser.findUnique({ where: { email: identity.email } }));
+        if (
+          existing?.disabled ||
+          (existing?.supabaseUserId && existing.supabaseUserId !== identity.id)
+        )
+          throw new AppError(
+            401,
+            "LOGIN_FAILED",
+            "Invalid account or password",
+          );
+        let user = existing
+          ? await tx.adminUser.update({
+              where: { id: existing.id },
+              data: { supabaseUserId: identity.id, email: identity.email },
+            })
+          : await tx.adminUser.create({
+              data: {
+                email: identity.email,
+                supabaseUserId: identity.id,
+                passwordHash: "external-auth-only",
+              },
+            });
+        const receiptId = "auth:bootstrap-owner";
+        if (
+          identity.email === this.bootstrapAdminEmail &&
+          !(await tx.mutationReceipt.findUnique({ where: { id: receiptId } }))
+        ) {
+          user = await tx.adminUser.update({
+            where: { id: user.id },
+            data: { registryPublisher: true },
+          });
+          await tx.mutationReceipt.create({
+            data: {
+              id: receiptId,
+              fingerprint: identity.id,
+              result: { userId: user.id },
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              action: "auth.owner_bootstrapped",
+              entityId: user.id,
+              details: { userId: user.id },
+            },
+          });
+        }
+        if (!existing || !existing.supabaseUserId)
+          await tx.auditLog.create({
+            data: {
+              action: "auth.supabase_linked",
+              entityId: user.id,
+              details: { userId: user.id },
+            },
+          });
+        return user;
+      },
+      { maxWait: 10000, timeout: 10000 },
+    );
   }
   async membership(
     userId: string,
@@ -131,7 +246,13 @@ export class Security {
     const user =
       session &&
       (await this.db.adminUser.findUnique({ where: { id: session.userId } }));
-    if (!session || session.expiresAt <= new Date() || !user || user.disabled)
+    if (
+      !session ||
+      session.expiresAt <= new Date() ||
+      !user ||
+      user.disabled ||
+      !(await this.activeIdentity(user))
+    )
       throw new AppError(
         401,
         "SESSION_EXPIRED",
@@ -178,6 +299,12 @@ export class Security {
         401,
         "INVALID_TOKEN",
         "OAuth access expired or was revoked",
+      );
+    if (!(await this.activeIdentity(user)))
+      throw new AppError(
+        401,
+        "INVALID_TOKEN",
+        "Identity was disabled or revoked",
       );
     const member = await this.membership(user.id, grant.projectId);
     return {
@@ -250,36 +377,69 @@ export class Security {
           password: z.string().min(1).max(1024),
         })
         .parse(req.body);
-      const user = await this.db.adminUser.findUnique({
-        where: { email: input.email.toLowerCase() },
-      });
-      const valid = await verifyPassword(
+      const email = input.email.toLowerCase();
+      let user;
+      if (this.identityProvider) {
+        user = await this.provisionIdentity(
+          await this.identityProvider.signIn(email, input.password),
+        );
+      } else {
+        user = await this.db.adminUser.findUnique({ where: { email } });
+        const valid = await verifyPassword(
+          input.password,
+          user?.passwordHash ?? "",
+        );
+        if (!user || user.disabled || user.supabaseUserId || !valid)
+          throw new AppError(
+            401,
+            "LOGIN_FAILED",
+            "Invalid account or password",
+          );
+      }
+      return this.createSession(user, reply);
+    });
+    app.post("/auth/password", routeLimit(10), async (req, reply) => {
+      if (req.headers.origin !== this.adminOrigin)
+        throw new AppError(403, "ORIGIN_DENIED", "Use the admin password page");
+      if (!this.identityProvider?.completePassword)
+        throw new AppError(
+          400,
+          "AUTH_UNAVAILABLE",
+          "Supabase Auth is not enabled",
+        );
+      const input = z
+        .strictObject({
+          accessToken: z.string().min(1).max(16384),
+          refreshToken: z.string().min(1).max(4096),
+          password: z.string().min(14).max(1024),
+        })
+        .parse(req.body);
+      const identity = await this.identityProvider.completePassword(
+        input.accessToken,
+        input.refreshToken,
         input.password,
-        user?.passwordHash ?? "",
       );
-      if (!user || user.disabled || !valid)
-        throw new AppError(401, "LOGIN_FAILED", "Invalid account or password");
-      const token = secret(),
-        csrf = secret();
-      await this.db.adminSession.create({
-        data: {
-          id: digest(token),
-          userId: user.id,
-          csrfToken: csrf,
-          expiresAt: future(28800),
-        },
-      });
-      reply.header(
-        "Set-Cookie",
-        `${this.cookieName}=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=28800${this.publicUrl.startsWith("https:") ? "; Secure" : ""}`,
+      return this.createSession(await this.provisionIdentity(identity), reply);
+    });
+    app.post("/auth/reset-password", routeLimit(5), async (req) => {
+      if (req.headers.origin !== this.adminOrigin)
+        throw new AppError(403, "ORIGIN_DENIED", "Use the admin sign-in page");
+      if (!this.identityProvider?.resetPassword)
+        throw new AppError(
+          400,
+          "AUTH_UNAVAILABLE",
+          "Password resets are managed by your administrator",
+        );
+      const { email } = z
+        .strictObject({ email: z.email().max(254) })
+        .parse(req.body);
+      await this.identityProvider.resetPassword(
+        email.toLowerCase(),
+        `${this.adminOrigin}/auth/confirm`,
       );
       return {
-        user: {
-          id: user.id,
-          email: user.email,
-          registryPublisher: user.registryPublisher,
-        },
-        csrfToken: csrf,
+        message:
+          "If this account exists, a password reset email will arrive shortly.",
       };
     });
     app.get("/auth/session", async (req) => {
@@ -356,13 +516,11 @@ export class Security {
       const client = await this.db.oAuthClient.create({
         data: { name: input.client_name, redirectUris: input.redirect_uris },
       });
-      return reply
-        .code(201)
-        .send({
-          ...input,
-          client_id: client.id,
-          client_id_issued_at: Math.floor(Date.now() / 1000),
-        });
+      return reply.code(201).send({
+        ...input,
+        client_id: client.id,
+        client_id_issued_at: Math.floor(Date.now() / 1000),
+      });
     });
     app.get("/oauth/authorize", routeLimit(30), async (req, reply) => {
       const input = z
@@ -590,7 +748,13 @@ export class Security {
             },
           },
         });
-        if (!user || user.disabled || !membership) return null;
+        if (
+          !user ||
+          user.disabled ||
+          !membership ||
+          !(await this.activeIdentity(user))
+        )
+          return null;
         if (code) {
           const challenge = input.code_verifier
             ? createHash("sha256")
@@ -652,13 +816,11 @@ export class Security {
         };
       });
       if (!result)
-        return reply
-          .code(400)
-          .send({
-            error: "invalid_grant",
-            error_description:
-              "Authorization code or refresh token is invalid, expired or reused",
-          });
+        return reply.code(400).send({
+          error: "invalid_grant",
+          error_description:
+            "Authorization code or refresh token is invalid, expired or reused",
+        });
       return result;
     });
     app.post("/oauth/revoke", routeLimit(60), async (req) => {

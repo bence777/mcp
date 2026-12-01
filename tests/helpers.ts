@@ -13,6 +13,9 @@ export const example = (slug: string) =>
   readModuleDirectory(join(repositoryRoot, "modules/examples", slug));
 export async function testEnvironment(
   options: {
+    identityProvider?:
+      import("../apps/api/src/supabase-auth.js").IdentityProvider | null;
+    bootstrapAdminEmail?: string;
     publicUrl?: string;
     adminOrigin?: string;
     dataAdapters?: Record<
@@ -61,6 +64,7 @@ export async function testEnvironment(
     app = await createApp({
       db,
       storage,
+      identityProvider: null,
       disconnect: false,
       publicUrl: "http://127.0.0.1:4002",
       adminOrigin: "http://127.0.0.1:3000",
