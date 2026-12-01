@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "name": "Admin quick link",
+  "slug": "cta",
+  "version": "2.0.0",
+  "description": "A configurable internal quick link for administrators.",
+  "type": "ADMIN",
+  "tags": [
+    "admin"
+  ],
+  "capabilities": [
+    "A configurable internal quick link for administrators."
+  ],
+  "dependencies": {},
+  "compatibility": {
+    "core": "^1.0.0"
+  },
+  "permissions": [],
+  "entrypoints": {
+    "admin": "admin/page.json"
+  },
+  "adminPages": [
+    {
+      "title": "Admin quick link",
+      "path": "workspace",
+      "component": "admin/page.json"
+    }
+  ],
+  "configurationSchema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "default": "Ready to get started?",
+        "minLength": 1,
+        "maxLength": 3000
+      },
+      "label": {
+        "type": "string",
+        "default": "Open modules",
+        "minLength": 1,
+        "maxLength": 3000
+      },
+      "href": {
+        "type": "string",
+        "default": "/installed",
+        "format": "uri"
+      }
+    },
+    "required": [
+      "title",
+      "label",
+      "href"
+    ],
+    "additionalProperties": false
+  },
+  "defaultConfiguration": {
+    "title": "Ready to get started?",
+    "label": "Open modules",
+    "href": "/installed"
+  },
+  "migrations": [],
+  "tests": [
+    "tests/validation.json"
+  ]
+}

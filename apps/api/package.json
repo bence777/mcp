@@ -1,0 +1,28 @@
+{
+  "name": "@evolving/api",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "node --import tsx --watch src/server.ts",
+    "start": "node --import tsx src/server.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@evolving/core": "workspace:*",
+    "@evolving/database": "workspace:*",
+    "@evolving/sdk": "workspace:*",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/rate-limit": "^10.3.0",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7",
+    "@modelcontextprotocol/sdk": "^1.26.0"
+  },
+  "private": true,
+  "exports": {
+    ".": "./src/app.ts",
+    "./serverless": "./src/serverless.ts"
+  }
+}

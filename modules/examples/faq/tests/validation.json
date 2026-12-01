@@ -1,0 +1,24 @@
+[
+  {
+    "name": "Default configuration is valid",
+    "target": "configuration",
+    "input": {
+      "title": "Frequently asked questions",
+      "items": [
+        {
+          "title": "How does it work?",
+          "text": "Install reusable modules and configure them for your project."
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "name": "Unknown configuration is rejected",
+    "target": "configuration",
+    "input": {
+      "unknown": true
+    },
+    "valid": false
+  }
+]

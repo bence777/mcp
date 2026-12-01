@@ -1,0 +1,51 @@
+{
+  "collections": {
+    "contacts": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "fullName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3000,
+            "default": ""
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "message": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 5000
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "read",
+              "resolved"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 3000
+          }
+        },
+        "required": [
+          "fullName",
+          "email",
+          "message",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "searchable": [
+        "fullName",
+        "email",
+        "message"
+      ]
+    }
+  }
+}

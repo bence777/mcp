@@ -1,0 +1,22 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.next/
+dist/
+*.tsbuildinfo
+packages/database/generated/
+storage/**
+!storage/.gitkeep
+playwright-report/
+test-results/
+.DS_Store
+
+.next-browser/
+.next-build/
+
+# Database exports contain private records and credentials/tokens.
+*.dump
+
+# Local source archives can contain environment files and private data.
+*.zip

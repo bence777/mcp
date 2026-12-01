@@ -1,0 +1,7 @@
+{
+  "kind": "Grid",
+  "props": {
+    "configKey": "items"
+  },
+  "children": []
+}

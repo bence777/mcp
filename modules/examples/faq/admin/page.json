@@ -1,0 +1,20 @@
+{
+  "kind": "Stack",
+  "props": {},
+  "children": [
+    {
+      "kind": "Heading",
+      "props": {
+        "configKey": "title"
+      },
+      "children": []
+    },
+    {
+      "kind": "Grid",
+      "props": {
+        "configKey": "items"
+      },
+      "children": []
+    }
+  ]
+}

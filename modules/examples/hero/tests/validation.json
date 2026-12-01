@@ -1,0 +1,19 @@
+[
+  {
+    "name": "Default configuration is valid",
+    "target": "configuration",
+    "input": {
+      "title": "Your administration workspace.",
+      "description": "Internal tools, ready to evolve."
+    },
+    "valid": true
+  },
+  {
+    "name": "Unknown configuration is rejected",
+    "target": "configuration",
+    "input": {
+      "unknown": true
+    },
+    "valid": false
+  }
+]

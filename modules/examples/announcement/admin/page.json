@@ -1,0 +1,13 @@
+{
+  "kind": "Card",
+  "props": {},
+  "children": [
+    {
+      "kind": "Text",
+      "props": {
+        "configKey": "message"
+      },
+      "children": []
+    }
+  ]
+}

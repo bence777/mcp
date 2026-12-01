@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "name": "FAQ",
+  "slug": "faq",
+  "version": "2.0.0",
+  "description": "Frequently asked questions and answers.",
+  "type": "ADMIN",
+  "tags": [
+    "admin"
+  ],
+  "capabilities": [
+    "Frequently asked questions and answers."
+  ],
+  "dependencies": {},
+  "compatibility": {
+    "core": "^1.0.0"
+  },
+  "permissions": [],
+  "entrypoints": {
+    "admin": "admin/page.json"
+  },
+  "adminPages": [
+    {
+      "title": "FAQ",
+      "path": "workspace",
+      "component": "admin/page.json"
+    }
+  ],
+  "configurationSchema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "default": "Frequently asked questions",
+        "minLength": 1,
+        "maxLength": 3000
+      },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "default": "",
+              "minLength": 1,
+              "maxLength": 3000
+            },
+            "text": {
+              "type": "string",
+              "default": "",
+              "minLength": 1,
+              "maxLength": 3000
+            }
+          },
+          "required": [
+            "title",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 30
+      }
+    },
+    "required": [
+      "title",
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "defaultConfiguration": {
+    "title": "Frequently asked questions",
+    "items": [
+      {
+        "title": "How does it work?",
+        "text": "Install reusable modules and configure them for your project."
+      }
+    ]
+  },
+  "migrations": [],
+  "tests": [
+    "tests/validation.json"
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "name": "Admin introduction",
+  "slug": "hero",
+  "version": "2.0.0",
+  "description": "An internal dashboard introduction with heading and supporting copy.",
+  "type": "ADMIN",
+  "tags": [
+    "admin"
+  ],
+  "capabilities": [
+    "An internal dashboard introduction with heading and supporting copy."
+  ],
+  "dependencies": {},
+  "compatibility": {
+    "core": "^1.0.0"
+  },
+  "permissions": [],
+  "entrypoints": {
+    "admin": "admin/page.json"
+  },
+  "adminPages": [
+    {
+      "title": "Admin introduction",
+      "path": "workspace",
+      "component": "admin/page.json"
+    }
+  ],
+  "configurationSchema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "default": "Your administration workspace.",
+        "minLength": 1,
+        "maxLength": 3000
+      },
+      "description": {
+        "type": "string",
+        "default": "Internal tools, ready to evolve.",
+        "minLength": 1,
+        "maxLength": 3000
+      }
+    },
+    "required": [
+      "title",
+      "description"
+    ],
+    "additionalProperties": false
+  },
+  "defaultConfiguration": {
+    "title": "Your administration workspace.",
+    "description": "Internal tools, ready to evolve."
+  },
+  "migrations": [],
+  "tests": [
+    "tests/validation.json"
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "name": "evolving-cms",
+  "version": "1.0.0",
+  "description": "Admin-only, provider-independent remote MCP platform",
+  "scripts": {
+    "dev": "node --import tsx scripts/dev.ts",
+    "build": "pnpm db:generate && pnpm typecheck && pnpm --filter @evolving/admin build",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit && pnpm --filter @evolving/admin typecheck",
+    "test": "node --import tsx --test packages/core/test/*.test.ts",
+    "test:e2e": "node --import tsx --test --test-concurrency=1 tests/platform.e2e.test.ts",
+    "test:browser": "playwright test",
+    "db:generate": "pnpm --filter @evolving/database exec prisma generate",
+    "db:migrate": "pnpm --filter @evolving/database exec prisma migrate deploy",
+    "db:studio": "pnpm --filter @evolving/database exec prisma studio",
+    "db:seed": "node --import tsx scripts/seed.ts",
+    "mcp": "pnpm --filter @evolving/api start",
+    "module:register": "node --import tsx scripts/register-module.ts",
+    "module:build": "node --import tsx scripts/build-module.ts",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e && pnpm test:browser && pnpm build",
+    "format": "prettier --write .",
+    "admin:create": "node --import tsx scripts/create-admin.ts",
+    "admin:grant": "node --import tsx scripts/grant-project.ts",
+    "storage:migrate": "node --import tsx scripts/migrate-storage.ts",
+    "test:production": "node --import tsx tests/production-smoke.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.23.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "devDependencies": {
+    "@evolving/core": "workspace:*",
+    "@evolving/database": "workspace:*",
+    "@evolving/sdk": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.26.0",
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^22.19.0",
+    "@types/pg": "^8.15.0",
+    "@types/semver": "^7.7.0",
+    "eslint": "^9.39.0",
+    "eslint-config-next": "16.4.6",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.57.0",
+    "dotenv": "^18.0.10",
+    "pg": "^8.23.1",
+    "prettier": "^3.7.4",
+    "zod": "^4.6.7"
+  }
+}

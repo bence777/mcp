@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Default configuration is valid",
+    "target": "configuration",
+    "input": {
+      "title": "Let's talk",
+      "description": "Have a project in mind? Send us a message.",
+      "successMessage": "Thanks. Your message has been received."
+    },
+    "valid": true
+  },
+  {
+    "name": "Unknown configuration is rejected",
+    "target": "configuration",
+    "input": {
+      "unknown": true
+    },
+    "valid": false
+  },
+  {
+    "name": "Valid contact accepted",
+    "target": "collection",
+    "collection": "contacts",
+    "input": {
+      "fullName": "Example Visitor",
+      "email": "visitor@example.test",
+      "message": "A local test message",
+      "status": "new"
+    },
+    "valid": true
+  },
+  {
+    "name": "Invalid email rejected",
+    "target": "collection",
+    "collection": "contacts",
+    "input": {
+      "fullName": "Visitor",
+      "email": "invalid",
+      "message": "Test message",
+      "status": "new"
+    },
+    "valid": false
+  },
+  {
+    "name": "Invalid status rejected",
+    "target": "collection",
+    "collection": "contacts",
+    "input": {
+      "fullName": "Visitor",
+      "email": "visitor@example.test",
+      "message": "Test message",
+      "status": "admin"
+    },
+    "valid": false
+  }
+]

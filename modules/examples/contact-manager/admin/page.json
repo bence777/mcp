@@ -1,0 +1,41 @@
+{
+  "kind": "Stack",
+  "props": {},
+  "children": [
+    {
+      "kind": "Heading",
+      "props": {
+        "text": "Contact inbox"
+      },
+      "children": []
+    },
+    {
+      "kind": "Text",
+      "props": {
+        "text": "Manage internal contacts for this project."
+      },
+      "children": []
+    },
+    {
+      "kind": "Stat",
+      "props": {
+        "title": "Total submissions",
+        "collection": "contacts"
+      },
+      "children": []
+    },
+    {
+      "kind": "Table",
+      "props": {
+        "collection": "contacts",
+        "columns": [
+          "fullName",
+          "email",
+          "message",
+          "status"
+        ]
+      },
+      "children": []
+    }
+  ]
+}

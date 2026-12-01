@@ -1,0 +1,21 @@
+{
+  "kind": "Card",
+  "props": {},
+  "children": [
+    {
+      "kind": "Heading",
+      "props": {
+        "configKey": "title"
+      },
+      "children": []
+    },
+    {
+      "kind": "Button",
+      "props": {
+        "configKey": "label",
+        "href": "/installed"
+      },
+      "children": []
+    }
+  ]
+}

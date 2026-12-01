@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "name": "Contact Manager",
+  "slug": "contact-manager",
+  "version": "2.0.0",
+  "description": "Internal contact management with isolated records, search and status management.",
+  "type": "FEATURE",
+  "tags": [
+    "contact",
+    "form",
+    "crm",
+    "inbox"
+  ],
+  "capabilities": [
+    "Internal contact management with isolated records, search and status management."
+  ],
+  "dependencies": {},
+  "compatibility": {
+    "core": "^1.0.0"
+  },
+  "permissions": [
+    "data:read",
+    "data:write"
+  ],
+  "entrypoints": {
+    "admin": "admin/page.json",
+    "backend": "backend/collections.json"
+  },
+  "adminPages": [
+    {
+      "title": "Contact Manager",
+      "path": "workspace",
+      "component": "admin/page.json"
+    }
+  ],
+  "configurationSchema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "default": "Let's talk",
+        "minLength": 1,
+        "maxLength": 3000
+      },
+      "description": {
+        "type": "string",
+        "default": "Have a project in mind? Send us a message.",
+        "minLength": 1,
+        "maxLength": 3000
+      },
+      "successMessage": {
+        "type": "string",
+        "default": "Thanks. Your message has been received.",
+        "minLength": 1,
+        "maxLength": 3000
+      }
+    },
+    "required": [
+      "title",
+      "description",
+      "successMessage"
+    ],
+    "additionalProperties": false
+  },
+  "defaultConfiguration": {
+    "title": "Let's talk",
+    "description": "Have a project in mind? Send us a message.",
+    "successMessage": "Thanks. Your message has been received."
+  },
+  "migrations": [],
+  "tests": [
+    "tests/validation.json"
+  ]
+}

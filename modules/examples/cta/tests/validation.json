@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Default configuration is valid",
+    "target": "configuration",
+    "input": {
+      "title": "Ready to get started?",
+      "label": "Open modules",
+      "href": "/installed"
+    },
+    "valid": true
+  },
+  {
+    "name": "Unknown configuration is rejected",
+    "target": "configuration",
+    "input": {
+      "unknown": true
+    },
+    "valid": false
+  }
+]

@@ -1,0 +1,9 @@
+.env
+.env.*
+**/.env
+**/.env.*
+*.dump
+*.zip
+storage/**
+test-results/**
+playwright-report/**

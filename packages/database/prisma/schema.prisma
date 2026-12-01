@@ -1,0 +1,329 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ModuleType {
+  COMPONENT
+  FEATURE
+  INTEGRATION
+  ADMIN
+}
+
+enum ModuleStatus {
+  DRAFT
+  PUBLISHED
+  DEPRECATED
+}
+
+model Project {
+  id            String               @id @default(uuid())
+  name          String
+  slug          String               @unique
+  description   String?
+  memberships   ProjectMembership[]
+  oauthGrants   OAuthGrant[]
+  moduleDrafts  ModuleDraft[]
+  approvals     OperationApproval[]
+  dataSources   ProjectDataSource[]
+  installations ModuleInstallation[]
+  pages         Page[]
+  records       ModuleRecord[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+}
+
+model Module {
+  id            String          @id @default(uuid())
+  name          String
+  slug          String          @unique
+  description   String
+  type          ModuleType
+  status        ModuleStatus    @default(DRAFT)
+  tags          String[]        @default([])
+  capabilities  String[]        @default([])
+  documentation String          @default("")
+  versions      ModuleVersion[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model ModuleVersion {
+  id               String               @id @default(uuid())
+  moduleId         String
+  module           Module               @relation(fields: [moduleId], references: [id])
+  version          String
+  manifest         Json
+  sourcePath       String
+  checksum         String
+  installations    ModuleInstallation[]
+  status           ModuleStatus         @default(DRAFT)
+  validationStatus String               @default("PENDING")
+  validationReport Json?
+  publishedAt      DateTime?
+  createdAt        DateTime             @default(now())
+
+  @@unique([moduleId, version])
+}
+
+model ModuleInstallation {
+  id               String                 @id @default(uuid())
+  projectId        String
+  project          Project                @relation(fields: [projectId], references: [id])
+  moduleVersionId  String
+  moduleVersion    ModuleVersion          @relation(fields: [moduleVersionId], references: [id])
+  configuration    Json                   @default("{}")
+  overrides        ModuleOverride[]
+  moduleSlug       String?
+  enabled          Boolean                @default(true)
+  materializedPath String?
+  revisions        InstallationRevision[]
+  components       PageComponent[]
+  installedAt      DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  @@unique([projectId, moduleVersionId])
+  @@unique([projectId, moduleSlug])
+}
+
+model ModuleOverride {
+  id             String             @id @default(uuid())
+  installationId String
+  installation   ModuleInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  filePath       String
+  content        String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([installationId, filePath])
+}
+
+model InstallationRevision {
+  id              String             @id @default(uuid())
+  installationId  String
+  installation    ModuleInstallation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  moduleVersionId String
+  configuration   Json
+  createdAt       DateTime           @default(now())
+}
+
+model Page {
+  id             String          @id @default(uuid())
+  projectId      String
+  project        Project         @relation(fields: [projectId], references: [id])
+  title          String
+  path           String
+  seoTitle       String          @default("")
+  seoDescription String          @default("")
+  published      Json?
+  publishedAt    DateTime?
+  components     PageComponent[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([projectId, path])
+}
+
+model PageComponent {
+  id             String             @id @default(uuid())
+  pageId         String
+  page           Page               @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  installationId String
+  installation   ModuleInstallation @relation(fields: [installationId], references: [id], onDelete: Restrict)
+  position       Int
+  configuration  Json               @default("{}")
+
+  @@index([pageId, position])
+}
+
+model ModuleRecord {
+  id         String   @id @default(uuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id])
+  moduleSlug String
+  collection String
+  data       Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([projectId, moduleSlug, collection, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  projectId String?
+  action    String
+  entityId  String
+  details   Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+}
+
+// Admin identity and project membership. Existing projects remain unassigned until
+// a local operator explicitly grants access; the migration never rewrites data.
+model AdminUser {
+  memberships       ProjectMembership[]
+  sessions          AdminSession[]
+  grants            OAuthGrant[]
+  drafts            ModuleDraft[]
+  approvals         OperationApproval[]
+  id                String              @id @default(uuid())
+  email             String              @unique
+  passwordHash      String
+  registryPublisher Boolean             @default(false)
+  disabled          Boolean             @default(false)
+  createdAt         DateTime            @default(now())
+}
+
+model ProjectMembership {
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id        String    @id @default(uuid())
+  userId    String
+  projectId String
+  role      String    @default("VIEWER")
+
+  @@unique([userId, projectId])
+  @@index([projectId])
+}
+
+model AdminSession {
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id        String    @id
+  userId    String
+  csrfToken String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model OAuthClient {
+  requests     OAuthRequest[]
+  grants       OAuthGrant[]
+  id           String         @id @default(uuid())
+  name         String
+  redirectUris String[]
+  createdAt    DateTime       @default(now())
+}
+
+model OAuthRequest {
+  client      OAuthClient @relation(fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id          String      @id @default(uuid())
+  clientId    String
+  redirectUri String
+  resource    String
+  challenge   String
+  state       String?
+  scopes      String[]
+  expiresAt   DateTime
+}
+
+model OAuthCode {
+  grant       OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id          String     @id
+  grantId     String
+  redirectUri String
+  challenge   String
+  expiresAt   DateTime
+}
+
+model OAuthGrant {
+  user      AdminUser    @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  client    OAuthClient  @relation(fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  tokens    OAuthToken[]
+  codes     OAuthCode[]
+  id        String       @id @default(uuid())
+  userId    String
+  projectId String
+  clientId  String
+  scopes    String[]
+  revokedAt DateTime?
+  expiresAt DateTime
+  createdAt DateTime     @default(now())
+
+  @@index([projectId, userId])
+}
+
+model OAuthToken {
+  grant     OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id        String     @id
+  grantId   String
+  kind      String
+  usedAt    DateTime?
+  expiresAt DateTime
+
+  @@index([grantId])
+  @@index([expiresAt])
+}
+
+model ModuleDraft {
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id        String    @id @default(uuid())
+  projectId String
+  userId    String
+  slug      String
+  version   String
+  checksum  String
+  bundle    Json
+  createdAt DateTime  @default(now())
+
+  @@unique([projectId, checksum])
+}
+
+model OperationApproval {
+  user        AdminUser @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id          String    @id @default(uuid())
+  projectId   String
+  userId      String
+  grantId     String?
+  action      String
+  payload     Json
+  fingerprint String
+  status      String    @default("PENDING")
+  approvedBy  String?
+  expiresAt   DateTime
+  result      Json?
+  errorCode   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([projectId, status])
+}
+
+// Developer-provisioned descriptors. An AI cannot add a source or enable writes.
+// Adapters are supplied by trusted server code, never loaded from declarations.
+model ProjectDataSource {
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  id                String   @id @default(uuid())
+  projectId         String
+  key               String
+  name              String
+  schema            Json
+  allowedOperations String[] @default(["read"])
+  allowedFields     String[]
+  enabled           Boolean  @default(true)
+
+  @@unique([projectId, key])
+}
+
+model MutationReceipt {
+  id          String   @id
+  fingerprint String
+  result      Json
+  createdAt   DateTime @default(now())
+}
+
+// Shared fixed-window limiter: atomic across serverless instances.
+model RateLimitBucket {
+  id String @id
+  count Int
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([expiresAt])
+}

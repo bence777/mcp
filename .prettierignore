@@ -1,0 +1,11 @@
+node_modules
+**/.next
+packages/database/generated
+apps/admin/src/generated/modules
+storage
+pnpm-lock.yaml
+.env*
+test-results
+playwright-report
+
+**/.next-*

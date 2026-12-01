@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "name": "Card grid",
+  "slug": "card-grid",
+  "version": "2.0.0",
+  "description": "A responsive collection of internal dashboard cards.",
+  "type": "ADMIN",
+  "tags": [
+    "admin"
+  ],
+  "capabilities": [
+    "A responsive collection of internal dashboard cards."
+  ],
+  "dependencies": {},
+  "compatibility": {
+    "core": "^1.0.0"
+  },
+  "permissions": [],
+  "entrypoints": {
+    "admin": "admin/page.json"
+  },
+  "adminPages": [
+    {
+      "title": "Card grid",
+      "path": "workspace",
+      "component": "admin/page.json"
+    }
+  ],
+  "configurationSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "default": "",
+              "minLength": 1,
+              "maxLength": 3000
+            },
+            "text": {
+              "type": "string",
+              "default": "",
+              "minLength": 1,
+              "maxLength": 3000
+            }
+          },
+          "required": [
+            "title",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 30
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "defaultConfiguration": {
+    "items": [
+      {
+        "title": "Modular by design",
+        "text": "Add what your project needs."
+      }
+    ]
+  },
+  "migrations": [],
+  "tests": [
+    "tests/validation.json"
+  ]
+}

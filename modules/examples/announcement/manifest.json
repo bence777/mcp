@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "name": "Announcement",
+  "slug": "announcement",
+  "version": "2.0.0",
+  "description": "A simple reusable notice authored with the public SDK.",
+  "type": "ADMIN",
+  "tags": [
+    "notice",
+    "announcement",
+    "sdk-example"
+  ],
+  "capabilities": [
+    "A simple reusable notice authored with the public SDK."
+  ],
+  "dependencies": {},
+  "compatibility": {
+    "core": "^1.0.0"
+  },
+  "permissions": [],
+  "entrypoints": {
+    "admin": "admin/page.json"
+  },
+  "adminPages": [
+    {
+      "title": "Announcement",
+      "path": "workspace",
+      "component": "admin/page.json"
+    }
+  ],
+  "configurationSchema": {
+    "type": "object",
+    "properties": {
+      "message": {
+        "type": "string",
+        "default": "Welcome to your admin workspace.",
+        "minLength": 1,
+        "maxLength": 3000
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "additionalProperties": false
+  },
+  "defaultConfiguration": {
+    "message": "Welcome to your admin workspace."
+  },
+  "migrations": [],
+  "tests": [
+    "tests/validation.json"
+  ]
+}
