@@ -484,8 +484,10 @@ export class Security {
     app.get("/.well-known/oauth-protected-resource", resourceMetadata);
     app.get("/.well-known/oauth-protected-resource/mcp", resourceMetadata);
     app.post("/oauth/register", routeLimit(10), async (req, reply) => {
+      // RFC 7591: ignore unrecognized client metadata; validate supported fields.
+      // Keep public-client authentication, exact redirect checks and PKCE unchanged.
       const input = z
-        .strictObject({
+        .object({
           client_name: z.string().min(1).max(100).default("Remote MCP client"),
           redirect_uris: z.array(z.url().max(2000)).min(1).max(10),
           token_endpoint_auth_method: z.literal("none").default("none"),
