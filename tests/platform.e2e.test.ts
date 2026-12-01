@@ -1442,3 +1442,24 @@ test("SQL Editor installer creates an empty CMS, preserves records on replay, an
   );
   assert.match(deployed.stdout, /No pending migrations/);
 });
+
+
+test("private deployment retains records and is inaccessible through the shared registry or another project", async (t) => {
+  const env = await testEnvironment();
+  t.after(env.cleanup);
+  const platform = new Platform(env.db, env.storage);
+  const a = await platform.saveProject({ name: "Private A", slug: "private-a" });
+  const b = await platform.saveProject({ name: "Private B", slug: "private-b" });
+  const bundle = await example("contact-manager");
+  const installation = await platform.deployPrivate(a.id, bundle);
+  const slug = installation.moduleVersion.module.slug;
+  assert.ok(slug.startsWith("private-project-"));
+  assert.equal((await platform.navigation(a.id)).length, 1);
+  assert.equal((await platform.navigation(b.id)).length, 0);
+  assert.equal((await platform.search({ q: "", limit: 100, offset: 0 })).some(m => m.slug === slug), false);
+  await assert.rejects(() => platform.module(slug));
+  await assert.rejects(() => platform.install(b.id, { slug, version: installation.moduleVersion.version, configuration: {} }));
+  await assert.rejects(() => platform.publish(slug, installation.moduleVersion.version, { approved: true, checksum: installation.moduleVersion.checksum }));
+  const again = await platform.deployPrivate(a.id, bundle);
+  assert.equal(again.id, installation.id);
+});

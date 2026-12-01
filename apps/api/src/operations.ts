@@ -20,6 +20,7 @@ import {
   type ConfigurationSchema,
 } from "@evolving/sdk";
 import { Security, type AuthContext } from "./security.js";
+import { moduleGuide } from "./module-guide.js";
 const json = (v: unknown) =>
   JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 function canonical(value: unknown): string {
@@ -525,10 +526,31 @@ export class Operations {
             "reuse or configure",
             "generate_module_draft only if needed",
             "validate and preview",
-            "human review",
-            "install_module",
+            "get_module_development_guide before authoring a new bundle",
+            "deploy_project_module for private draft, or install_registry_module for shared version",
+            "human review only for shared publication, record deletion or external writes",
           ],
         };
+      case "get_module_development_guide":
+        return moduleGuide;
+      case "deploy_project_module": {
+        const draft = await this.draft(auth, String(input.draftId));
+        const installed = await platform.deployPrivate(p, ModuleBundleSchema.parse(draft.bundle), JsonObjectSchema.parse(input.configuration));
+        await this.security.audit(auth, "module.private_deployed", installed.id, { draftId: draft.id });
+        return { ...installed, slug: installed.moduleVersion.module.slug, adminUrls: (await platform.navigation(p)).filter(n => n.installationId === installed.id).map(n => `/modules/${installed.id}?path=${encodeURIComponent(n.component)}`) };
+      }
+      case "install_registry_module": {
+        const installed = await platform.install(p, { slug: String(input.slug), version: String(input.version), configuration: JsonObjectSchema.parse(input.configuration) });
+        await this.security.audit(auth, "module.direct_installed", installed.id, {});
+        return { ...installed, adminUrls: (await platform.navigation(p)).filter(n => n.installationId === installed.id).map(n => `/modules/${installed.id}?path=${encodeURIComponent(n.component)}`) };
+      }
+      case "change_project_module_version": {
+        const id = String(input.installationId);
+        if (!input.version && input.action === "update") throw new AppError(400, "VERSION_REQUIRED", "An exact update version is required");
+        const updated = await platform.update(p, id, input.version as string | undefined, input.action === "rollback");
+        await this.security.audit(auth, "module.direct_version_change", id, {});
+        return updated;
+      }
       case "get_admin_structure":
         return { navigation: await platform.navigation(p) };
       case "list_available_data_sources": {

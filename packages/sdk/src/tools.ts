@@ -54,6 +54,10 @@ const version = { slug: SlugSchema, version: VersionSchema };
 const record = { slug: SlugSchema, collection: SlugSchema };
 const approval = { approvalId: z.uuid() };
 export const moduleTools = [
+  tool("get_module_development_guide", "Read the complete module file format and working collection example before authoring a new module.", "modules:read", {}),
+  tool("deploy_project_module", "Install a validated draft privately in the authorized project, or update its private version. No shared publication or manual approval needed. Returns admin URLs. Keep the slug and increment SemVer for updates.", "modules:write", { draftId: z.uuid(), configuration: JsonObjectSchema.default({}) }, false),
+  tool("install_registry_module", "Install an existing validated shared registry module in this project without an additional human approval. Returns admin URLs.", "modules:write", { ...version, configuration: JsonObjectSchema.default({}) }, false),
+  tool("change_project_module_version", "Update or roll back an installed module in this project without an additional approval. Preserves records; incompatible schemas and override conflicts are rejected.", "modules:write", { ...installed, action: z.enum(["update", "rollback"]), version: VersionSchema.optional() }, false),
   tool(
     "get_project_context",
     "Read the authenticated connection's project and effective permissions. Project context is server-bound; never supply a projectId. Begin every feature request here, then list installed modules and search the registry.",
@@ -125,7 +129,7 @@ export const moduleTools = [
   ),
   tool(
     "generate_module_draft",
-    "Accept an external AI's structured reusable module bundle, validate declarations, dependencies and tests, then save an isolated project draft. Calls no LLM. Use only admin JSON views and internal collections. Remove all personal, customer and secret data before submission; human privacy review is required before publication.",
+    "Accept an external AI's structured reusable module bundle, validate declarations, dependencies and tests, then save an isolated project draft. Read get_module_development_guide first. Use deploy_project_module next for private installation without publication. Calls no LLM. Use only admin JSON views and internal collections. Remove all personal, customer and secret data before submission; human privacy review is required before publication.",
     "modules:write",
     ModuleBundleSchema.shape,
     false,

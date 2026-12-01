@@ -26,6 +26,17 @@ import {
 } from "./validator.js";
 
 type Tx = Prisma.TransactionClient;
+const PRIVATE_PREFIX = "private-project-";
+function privatePrefix(projectId: string) {
+  return PRIVATE_PREFIX + createHash("sha256").update(projectId).digest("hex").slice(0, 32) + "-";
+}
+function isPrivate(slug: string) {
+  return slug.startsWith(PRIVATE_PREFIX);
+}
+function assertModuleVisibility(slug: string, projectId?: string) {
+  if (isPrivate(slug) && (!projectId || !slug.startsWith(privatePrefix(projectId))))
+    throw new AppError(404, "NOT_FOUND", "Module not found");
+}
 const json = (value: unknown) =>
   JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const installationInclude = {
@@ -103,10 +114,11 @@ export class Platform {
     const [projects, modules, installations, activity, versions] =
       await Promise.all([
         this.db.project.count(),
-        this.db.module.count(),
+        this.db.module.count({ where: { NOT: { slug: { startsWith: PRIVATE_PREFIX } } } }),
         this.db.moduleInstallation.count(),
         this.db.auditLog.findMany({ take: 12, orderBy: { createdAt: "desc" } }),
         this.db.moduleVersion.findMany({
+          where: { module: { NOT: { slug: { startsWith: PRIVATE_PREFIX } } } },
           take: 5,
           orderBy: { createdAt: "desc" },
           include: { module: true },
@@ -131,7 +143,7 @@ export class Platform {
       WITH registry AS (
         SELECT m.*, to_tsvector('simple', m."name" || ' ' || m."description" || ' ' || m."documentation" || ' ' || array_to_string(m."tags", ' ') || ' ' || array_to_string(m."capabilities", ' ')) AS document,
         (SELECT COUNT(*)::int FROM "ModuleInstallation" i JOIN "ModuleVersion" v ON i."moduleVersionId" = v.id WHERE v."moduleId" = m.id) AS "installationCount"
-        FROM "Module" m
+        FROM "Module" m WHERE m.slug NOT LIKE 'private-project-%'
       )
       SELECT id, name, slug, description, type, status, tags, capabilities, "createdAt", "installationCount",
         CASE WHEN ${terms} = '' THEN 0::real ELSE ts_rank_cd(document, to_tsquery('simple', ${terms})) END
@@ -159,7 +171,8 @@ export class Platform {
     }
     return compatible;
   }
-  async module(slug: string, tx: Tx = this.db) {
+  async module(slug: string, tx: Tx = this.db, projectId?: string) {
+    assertModuleVisibility(slug, projectId);
     return requireValue(
       await tx.module.findUnique({
         where: { slug },
@@ -177,8 +190,8 @@ export class Platform {
       semver.rcompare(a.version, b.version),
     );
   }
-  async version(slug: string, version: string, tx: Tx = this.db) {
-    const module = await this.module(slug, tx);
+  async version(slug: string, version: string, tx: Tx = this.db, projectId?: string) {
+    const module = await this.module(slug, tx, projectId);
     return requireValue(
       module.versions.find((item) => item.version === version),
       "Module version not found",
@@ -223,9 +236,12 @@ export class Platform {
     }
     assertValid(issues, "Unresolved dependencies");
   }
-  async register(bundle: ModuleBundle) {
+  async register(bundle: ModuleBundle, privateProjectId?: string) {
     const report = requireValidBundle(bundle),
       manifest = getManifest(bundle);
+    assertModuleVisibility(manifest.slug, privateProjectId);
+    if (privateProjectId && !isPrivate(manifest.slug))
+      throw new AppError(400, "INVALID_MODULE", "Private module namespace required");
     await this.validateDependencies(manifest);
     const sourcePath = `registry/${manifest.slug}/${manifest.version}/${report.checksum}.json`;
     return this.transaction(`registry:${manifest.slug}`, async (tx) => {
@@ -406,14 +422,33 @@ export class Platform {
     await this.storage.materialize(path, bundle);
     return path;
   }
+  async deployPrivate(projectId: string, bundle: ModuleBundle, configuration: JsonObject = {}) {
+    const manifest = getManifest(bundle);
+    assertModuleVisibility(manifest.slug, projectId);
+    const slug = isPrivate(manifest.slug) ? manifest.slug : privatePrefix(projectId) + manifest.slug;
+    if (slug.length > 100) throw new AppError(422, "INVALID_MODULE", "Use a shorter module slug (at most 51 characters)");
+    const privateBundle = { files: { ...bundle.files, "manifest.json": JSON.stringify({ ...manifest, slug }) } };
+    requireValidBundle(privateBundle);
+    return this.transaction(`project:${projectId}`, async (tx) => {
+      await this.project(projectId, tx);
+      const scoped = new Platform(tx as unknown as Database, this.storage, true);
+      await scoped.register(privateBundle, projectId);
+      const existing = (await scoped.installations(projectId)).find((item) => item.moduleVersion.module.slug === slug);
+      if (existing) {
+        if (Object.keys(configuration).length) throw new AppError(422, "INVALID_CONFIGURATION", "Use customize_module to change existing configuration");
+        return scoped.update(projectId, existing.id, manifest.version);
+      }
+      return scoped.install(projectId, { slug, version: manifest.version, configuration });
+    });
+  }
   async install(
     projectId: string,
     input: { slug: string; version: string; configuration: JsonObject },
   ) {
     return this.transaction(`project:${projectId}`, async (tx) => {
       await this.project(projectId, tx);
-      const version = await this.version(input.slug, input.version, tx);
-      if (version.status !== "PUBLISHED")
+      const version = await this.version(input.slug, input.version, tx, projectId);
+      if (version.status !== "PUBLISHED" && !(isPrivate(input.slug) && version.status === "DRAFT"))
         throw new AppError(
           422,
           "NOT_PUBLISHED",
@@ -633,13 +668,14 @@ export class Platform {
               installation.moduleVersion.module.slug,
               requireValue(versionNumber),
               tx,
+              projectId,
             )
           ).id;
       const version = requireValue(
         await tx.moduleVersion.findUnique({ where: { id: target } }),
       );
       if (target === installation.moduleVersionId) return installation;
-      if (!rollback && version.status !== "PUBLISHED")
+      if (!rollback && version.status !== "PUBLISHED" && !(isPrivate(installation.moduleVersion.module.slug) && version.status === "DRAFT"))
         throw new AppError(
           422,
           "NOT_PUBLISHED",
