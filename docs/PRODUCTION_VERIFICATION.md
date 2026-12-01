@@ -22,3 +22,22 @@ A Supabase Storage adapter tesztjei kontrollált HTTP-válaszokkal ellenőrzik a
 A PostgreSQL-tesztek a meglévő nem blokkoló `pg` concurrent-query deprecation warningot jelzik; a tesztek sikeresek. A dependency install kizárólag `--ignore-scripts` módban fejeződött be; a Prisma generálása explicit repository buildlépés. Az eredeti Turbopack importfeloldási és Fastify bundling hibák javítása után a végső build és mindkét HTTP tesztréteg sikeres.
 
 Telepítési lépések, pontos Vercel-változók, Supabase bucket/RLS/pooling és Claude-csatlakozás: [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md).
+
+## Supabase Auth kiegészítés – végső ellenőrzés
+
+A felhasználó kifejezett engedélye után az izolált helyi SQL/Prisma fixture-öket is lefuttattuk. A production adatbázist nem érintettük.
+
+| Ellenőrzés | Eredmény |
+| --- | --- |
+| `pnpm lint` | Sikeres |
+| `pnpm typecheck` | Sikeres |
+| `pnpm test` | 16/16 sikeres |
+| `pnpm test:e2e` | 19/19 sikeres, beleértve az SQL Editor installert |
+| `pnpm test:browser` | 8/8 sikeres, Chromium |
+| `NEXT_PUBLIC_API_URL= ECMS_NEXT_DIST_DIR=.next-build pnpm build` | Sikeres |
+| `pnpm test:production` | Sikeres: Secure session, OAuth/PKCE, MCP initialize/tools/list |
+| API function trace | Nulla `.env` fájl |
+
+Az SQL Editor installer saját üres `ecms_test_<uuid>` sémában létrehozta a CMS-t, második futtatáskor megőrizte a rekordokat, majd a Prisma `migrate deploy` nem talált függő migrációt. A Supabase-auth E2E ellenőrzi a korábbi fiók ID-jának megőrzését, az egyszeri tulajdonos-bootstrapot, a projektjogosultságokat, az utolsó OWNER védelmét, a tiltott originű jelszóbeállítás elutasítását, a reset kérés általános válaszát és a törölt/újralétrehozott identity kizárását.
+
+A Supabase SDK-t kontrollált HTTP-válaszokkal teszteltük; valódi Supabase Auth-, SMTP- és Vercel-callback próba az aktiválás után szükséges. Production Supabase- és Vercel-állapotot nem módosítottunk. Aktiválás: [SUPABASE_AUTH_SETUP.md](SUPABASE_AUTH_SETUP.md).

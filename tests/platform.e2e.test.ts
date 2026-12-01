@@ -1161,3 +1161,284 @@ test("rate limits and admin sessions are shared across API instances", async (t)
   });
   assert.equal(reset.statusCode, 200);
 });
+
+test("Supabase identities, one-time owner initialization and project membership UI API", async (t) => {
+  const ownerEmail = "owner@example.test",
+    ownerIdentity = { id: randomUUID(), email: ownerEmail },
+    clientIdentity = { id: randomUUID(), email: "client@example.test" };
+  const identities = new Map<string, { id: string; email: string }>([
+    [ownerIdentity.id, ownerIdentity],
+    [clientIdentity.id, clientIdentity],
+  ]);
+  const provider = {
+    async signIn(email: string, password: string) {
+      const identity = [...identities.values()].find(
+        (user) => user.email === email,
+      );
+      if (!identity || password !== "verified upstream password")
+        throw Object.assign(new Error("Invalid account or password"), {
+          statusCode: 401,
+        });
+      return identity;
+    },
+    async completePassword(
+      accessToken: string,
+      refreshToken: string,
+      password: string,
+    ) {
+      assert.equal(accessToken, "verified-invite-token");
+      assert.equal(refreshToken, "verified-refresh-token");
+      assert.ok(password.length >= 14);
+      return clientIdentity;
+    },
+    async resetPassword(email: string, redirectTo: string) {
+      assert.equal(email, "unknown@example.test");
+      assert.equal(redirectTo, "http://127.0.0.1:3000/auth/confirm");
+    },
+    async user(id: string) {
+      return identities.get(id) ?? null;
+    },
+  };
+  const env = await testEnvironment({
+    identityProvider: provider,
+    bootstrapAdminEmail: ownerEmail,
+  });
+  t.after(env.cleanup);
+  const headers = { origin: "http://127.0.0.1:3000" };
+  async function login(email: string) {
+    const reply = await env.app.inject({
+      method: "POST",
+      url: "/auth/login",
+      headers,
+      payload: { email, password: "verified upstream password" },
+    });
+    assert.equal(reply.statusCode, 200, reply.body);
+    return {
+      cookie: String(reply.headers["set-cookie"]).split(";")[0],
+      "x-csrf-token": reply.json().csrfToken as string,
+      ...headers,
+    };
+  }
+  // Link a pre-existing CMS identity without replacing membership IDs or data.
+  const legacy = await env.db.adminUser.create({
+    data: {
+      email: ownerEmail,
+      passwordHash: await hashPassword("legacy local password"),
+    },
+  });
+  const owner = await login(ownerEmail),
+    client = await login(clientIdentity.email);
+  const linked = await env.db.adminUser.findUniqueOrThrow({
+    where: { email: ownerEmail },
+  });
+  assert.equal(linked.id, legacy.id);
+  assert.equal(linked.supabaseUserId, ownerIdentity.id);
+  assert.equal(linked.registryPublisher, true);
+  assert.equal(
+    (
+      await env.db.adminUser.findUniqueOrThrow({
+        where: { email: clientIdentity.email },
+      })
+    ).registryPublisher,
+    false,
+  );
+  assert.equal(
+    (await env.app.inject({ method: "GET", url: "/projects", headers: client }))
+      .body,
+    "[]",
+  );
+  const created = await env.app.inject({
+    method: "POST",
+    url: "/projects",
+    headers: owner,
+    payload: { name: "Private client project", slug: "private-client-project" },
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const pid = created.json().id as string;
+  const path = `/projects/${pid}/members`;
+  const denied = await env.app.inject({
+    method: "POST",
+    url: path,
+    headers: client,
+    payload: { email: clientIdentity.email, role: "OWNER" },
+  });
+  assert.equal(denied.statusCode, 403);
+  const granted = await env.app.inject({
+    method: "POST",
+    url: path,
+    headers: owner,
+    payload: { email: clientIdentity.email, role: "EDITOR" },
+  });
+  assert.equal(granted.statusCode, 200, granted.body);
+  assert.equal(
+    (
+      await env.app.inject({
+        method: "GET",
+        url: `/projects/${pid}`,
+        headers: client,
+      })
+    ).statusCode,
+    200,
+  );
+  assert.equal(
+    (await env.app.inject({ method: "GET", url: path, headers: client }))
+      .statusCode,
+    403,
+  );
+  const ownerRemoval = await env.app.inject({
+    method: "POST",
+    url: path,
+    headers: owner,
+    payload: { email: ownerEmail, role: "VIEWER" },
+  });
+  assert.equal(ownerRemoval.statusCode, 409);
+  const changed = await env.app.inject({
+    method: "POST",
+    url: path,
+    headers: owner,
+    payload: { email: clientIdentity.email, role: "ADMIN" },
+  });
+  assert.equal(changed.statusCode, 200);
+  const escalation = await env.app.inject({
+    method: "POST",
+    url: path,
+    headers: client,
+    payload: { email: clientIdentity.email, role: "OWNER" },
+  });
+  assert.equal(escalation.statusCode, 403);
+  const removed = await env.app.inject({
+    method: "DELETE",
+    url: `${path}/${granted.json().id}`,
+    headers: owner,
+  });
+  assert.equal(removed.statusCode, 200);
+  assert.equal(
+    (
+      await env.app.inject({
+        method: "GET",
+        url: `/projects/${pid}`,
+        headers: client,
+      })
+    ).statusCode,
+    403,
+  );
+  const wrongOrigin = await env.app.inject({
+    method: "POST",
+    url: "/auth/password",
+    headers: { origin: "https://evil.example.test" },
+    payload: {
+      accessToken: "verified-invite-token",
+      refreshToken: "verified-refresh-token",
+      password: "new password for account",
+    },
+  });
+  assert.equal(wrongOrigin.statusCode, 403);
+  const completed = await env.app.inject({
+    method: "POST",
+    url: "/auth/password",
+    headers,
+    payload: {
+      accessToken: "verified-invite-token",
+      refreshToken: "verified-refresh-token",
+      password: "new password for account",
+    },
+  });
+  assert.equal(completed.statusCode, 200, completed.body);
+  assert.ok(completed.headers["set-cookie"]);
+  assert.equal(completed.json().accessToken, undefined);
+  const reset = await env.app.inject({
+    method: "POST",
+    url: "/auth/reset-password",
+    headers,
+    payload: { email: "unknown@example.test" },
+  });
+  assert.equal(reset.statusCode, 200);
+  assert.match(reset.json().message, /If this account exists/);
+  // Removing publisher status does not cause bootstrap to re-grant it on next login.
+  await env.db.adminUser.update({
+    where: { id: linked.id },
+    data: { registryPublisher: false },
+  });
+  await login(ownerEmail);
+  assert.equal(
+    (await env.db.adminUser.findUniqueOrThrow({ where: { id: linked.id } }))
+      .registryPublisher,
+    false,
+  );
+  // Upstream deletion/recreation with the same email cannot inherit the previous identity.
+  identities.delete(ownerIdentity.id);
+  assert.equal(
+    (
+      await env.app.inject({
+        method: "GET",
+        url: "/auth/session",
+        headers: owner,
+      })
+    ).statusCode,
+    401,
+  );
+  const replacement = { ...ownerIdentity, id: randomUUID() };
+  identities.set(replacement.id, replacement);
+  const attempted = await env.app.inject({
+    method: "POST",
+    url: "/auth/login",
+    headers,
+    payload: { email: ownerEmail, password: "verified upstream password" },
+  });
+  assert.equal(attempted.statusCode, 401);
+  assert.equal(
+    await env.db.mutationReceipt.count({
+      where: { id: "auth:bootstrap-owner" },
+    }),
+    1,
+  );
+});
+
+test("SQL Editor installer creates an empty CMS, preserves records on replay, and is Prisma-compatible", async (t) => {
+  const { default: pg } = await import("pg");
+  const { execFile } = await import("node:child_process");
+  const { promisify } = await import("node:util");
+  const { repositoryRoot } = await import("@evolving/database");
+  const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await admin.connect();
+  const schema = `ecms_test_${randomUUID().replaceAll("-", "")}`;
+  assert.match(schema, /^ecms_test_[a-f0-9]{32}$/);
+  t.after(async () => {
+    await admin.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await admin.end();
+  });
+  await admin.query(`CREATE SCHEMA "${schema}"`);
+  const source = await readFile(
+    join(repositoryRoot, "deploy/supabase-install.sql"),
+    "utf8",
+  );
+  const sql = source.replace(
+    "SET LOCAL search_path = public;",
+    `SET LOCAL search_path = "${schema}";`,
+  );
+  await admin.query(sql);
+  const name = "preserved installer fixture";
+  await admin.query(
+    `INSERT INTO "${schema}"."Project" (id,name,slug,"updatedAt") VALUES ($1,$2,$3,now())`,
+    [randomUUID(), name, "preserved-installer"],
+  );
+  await admin.query(sql);
+  const result = await admin.query(`SELECT name FROM "${schema}"."Project"`);
+  assert.equal(result.rows[0].name, name);
+  const url = new URL(process.env.DATABASE_URL!);
+  url.searchParams.set("schema", schema);
+  const deployed = await promisify(execFile)(
+    "pnpm",
+    ["--filter", "@evolving/database", "exec", "prisma", "migrate", "deploy"],
+    {
+      cwd: repositoryRoot,
+      env: {
+        ...process.env,
+        DATABASE_URL: url.toString(),
+        DIRECT_URL: url.toString(),
+      },
+      timeout: 45000,
+    },
+  );
+  assert.match(deployed.stdout, /No pending migrations/);
+});

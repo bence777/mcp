@@ -203,3 +203,58 @@ test("sign out revokes the browser session", async ({ page }) => {
     page.getByRole("heading", { name: "Admin sign in", exact: true }),
   ).toBeVisible();
 });
+
+test("project owner can assign and remove client access without a terminal", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/projects");
+  await page
+    .getByRole("link", { name: "Details", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Project access", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel("Member email", { exact: true })
+    .fill("client@example.test");
+  await page.getByLabel("Project role", { exact: true }).selectOption("EDITOR");
+  await page
+    .getByRole("button", { name: "Save project access", exact: true })
+    .click();
+  await expect(
+    page.getByText("client@example.test · EDITOR", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Remove client@example.test", exact: true })
+    .click();
+  await expect(
+    page.getByText("client@example.test · EDITOR", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("invitation page clears token fragments and requires matching passwords", async ({
+  page,
+}) => {
+  await page.goto(
+    "/auth/confirm#access_token=test-invitation-token&refresh_token=test-refresh-token&type=invite",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Set your password", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("New password", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL("http://127.0.0.1:3001/auth/confirm");
+  await page
+    .getByLabel("New password", { exact: true })
+    .fill("long new password one");
+  await page
+    .getByLabel("Confirm password", { exact: true })
+    .fill("long new password two");
+  await page
+    .getByRole("button", { name: "Save password and sign in", exact: true })
+    .click();
+  await expect(
+    page.getByText("Passwords do not match", { exact: true }),
+  ).toBeVisible();
+});

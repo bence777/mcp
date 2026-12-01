@@ -25,6 +25,10 @@ import {
   VersionSchema,
 } from "@evolving/sdk";
 import { createRemoteMcpServer } from "../../mcp/src/index.js";
+import {
+  configuredIdentityProvider,
+  type IdentityProvider,
+} from "./supabase-auth.js";
 import { Security, roleScopes, type AuthContext } from "./security.js";
 import { postgresRateLimitStore, rateLimitIdentity } from "./rate-limit.js";
 import { Operations, type DataAdapter } from "./operations.js";
@@ -32,6 +36,8 @@ import { Operations, type DataAdapter } from "./operations.js";
 export async function createApp(
   options: {
     db?: Database;
+    identityProvider?: IdentityProvider | null;
+    bootstrapAdminEmail?: string;
     storage?: StorageAdapter;
     logger?: boolean;
     disconnect?: boolean;
@@ -47,7 +53,13 @@ export async function createApp(
       resolve(repositoryRoot, process.env.STORAGE_ROOT ?? "storage"),
     );
   const platform = new Platform(db, storage),
-    security = new Security(db, options),
+    security = new Security(db, {
+      ...options,
+      identityProvider:
+        options.identityProvider === null
+          ? undefined
+          : (options.identityProvider ?? configuredIdentityProvider()),
+    }),
     operations = new Operations(platform, security, options.dataAdapters);
   const app = Fastify({
     logger: options.logger
@@ -401,6 +413,177 @@ export async function createApp(
     schemas(pid),
     "project:read",
     ({ params }) => platform.project(params.projectId),
+  );
+  route(
+    "GET",
+    "/projects/:projectId/members",
+    schemas(pid),
+    "manage",
+    async ({ params, auth }) => {
+      const membership = await security.membership(
+        auth.userId,
+        params.projectId,
+      );
+      const members = await db.projectMembership.findMany({
+        where: { projectId: params.projectId },
+        select: {
+          id: true,
+          role: true,
+          user: { select: { id: true, email: true, disabled: true } },
+        },
+        orderBy: { id: "asc" },
+      });
+      return { role: membership.role, members };
+    },
+  );
+  route(
+    "POST",
+    "/projects/:projectId/members",
+    {
+      ...schemas(pid),
+      body: z.strictObject({
+        email: z.email().max(254),
+        role: z.enum(["OWNER", "ADMIN", "EDITOR", "VIEWER"]),
+      }),
+    },
+    "manage",
+    async ({ params, body, auth }) => {
+      return db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`members:${params.projectId}`}))::text`;
+        const actor = await tx.projectMembership.findUniqueOrThrow({
+          where: {
+            userId_projectId: {
+              userId: auth.userId,
+              projectId: params.projectId,
+            },
+          },
+        });
+        if (!["OWNER", "ADMIN"].includes(actor.role))
+          throw new AppError(
+            403,
+            "PROJECT_ACCESS_DENIED",
+            "Project manager access is required",
+          );
+        const user = await tx.adminUser.findUnique({
+          where: { email: body.email.toLowerCase() },
+        });
+        if (!user || user.disabled)
+          throw new AppError(
+            422,
+            "MEMBER_UNAVAILABLE",
+            "Ask this user to sign in once before assigning project access",
+          );
+        const existing = await tx.projectMembership.findUnique({
+          where: {
+            userId_projectId: { userId: user.id, projectId: params.projectId },
+          },
+        });
+        if (
+          actor.role !== "OWNER" &&
+          (["OWNER", "ADMIN"].includes(body.role) ||
+            (existing && ["OWNER", "ADMIN"].includes(existing.role)))
+        )
+          throw new AppError(
+            403,
+            "OWNER_REQUIRED",
+            "Only a project owner may manage owner or admin access",
+          );
+        if (
+          existing?.role === "OWNER" &&
+          body.role !== "OWNER" &&
+          (await tx.projectMembership.count({
+            where: { projectId: params.projectId, role: "OWNER" },
+          })) <= 1
+        )
+          throw new AppError(
+            409,
+            "LAST_OWNER",
+            "A project must retain at least one owner",
+          );
+        const member = await tx.projectMembership.upsert({
+          where: {
+            userId_projectId: { userId: user.id, projectId: params.projectId },
+          },
+          create: {
+            userId: user.id,
+            projectId: params.projectId,
+            role: body.role,
+          },
+          update: { role: body.role },
+        });
+        await tx.auditLog.create({
+          data: {
+            projectId: params.projectId,
+            action: "membership.assigned",
+            entityId: user.id,
+            details: { userId: auth.userId, role: body.role },
+          },
+        });
+        return { id: member.id, role: member.role, email: user.email };
+      });
+    },
+  );
+  route(
+    "DELETE",
+    "/projects/:projectId/members/:id",
+    schemas(iid),
+    "manage",
+    async ({ params, auth }) => {
+      return db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`members:${params.projectId}`}))::text`;
+        const actor = await tx.projectMembership.findUniqueOrThrow({
+          where: {
+            userId_projectId: {
+              userId: auth.userId,
+              projectId: params.projectId,
+            },
+          },
+        });
+        const member = await tx.projectMembership.findFirst({
+          where: { id: params.id, projectId: params.projectId },
+        });
+        if (!member)
+          throw new AppError(404, "NOT_FOUND", "Membership not found");
+        if (
+          !["OWNER", "ADMIN"].includes(actor.role) ||
+          (actor.role !== "OWNER" && ["OWNER", "ADMIN"].includes(member.role))
+        )
+          throw new AppError(
+            403,
+            "OWNER_REQUIRED",
+            "This membership cannot be changed by your role",
+          );
+        if (
+          member.role === "OWNER" &&
+          (await tx.projectMembership.count({
+            where: { projectId: params.projectId, role: "OWNER" },
+          })) <= 1
+        )
+          throw new AppError(
+            409,
+            "LAST_OWNER",
+            "A project must retain at least one owner",
+          );
+        await tx.projectMembership.delete({ where: { id: member.id } });
+        await tx.oAuthGrant.updateMany({
+          where: {
+            userId: member.userId,
+            projectId: params.projectId,
+            revokedAt: null,
+          },
+          data: { revokedAt: new Date() },
+        });
+        await tx.auditLog.create({
+          data: {
+            projectId: params.projectId,
+            action: "membership.removed",
+            entityId: member.userId,
+            details: { userId: auth.userId },
+          },
+        });
+        return { removed: true };
+      });
+    },
   );
   route(
     "PATCH",
@@ -898,10 +1081,13 @@ export async function createApp(
     manifestVersion: 1,
     boundary: "admin-only",
     search: "PostgreSQL full-text (lexical)",
-    storage: "immutable local bundles",
+    storage:
+      process.env.STORAGE_PROVIDER === "supabase"
+        ? "private Supabase immutable bundles"
+        : "immutable local bundles",
     transport: "Streamable HTTP",
     mcpUrl: security.resource,
-    authentication: "OAuth authorization code + PKCE S256",
+    authentication: `${security.identityProvider ? "Supabase Auth" : "Local admin"} + HttpOnly CMS session; MCP OAuth + PKCE S256`,
     api: security.publicUrl,
     codeExecution: "Declarative JSON only; generated code and SQL blocked",
     database: "PostgreSQL / Prisma 7.10.1",

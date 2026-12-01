@@ -19,6 +19,7 @@ const system = createSystem(defaultConfig, {
   },
 });
 export default function App({ Component, pageProps, router }: AppProps) {
+  const passwordPage = router.pathname === "/auth/confirm";
   const consent = router.pathname === "/oauth/consent";
   return (
     <ChakraProvider value={system}>
@@ -30,17 +31,21 @@ export default function App({ Component, pageProps, router }: AppProps) {
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>
-        <AuthGate>
-          {consent ? (
-            <Component {...pageProps} />
-          ) : (
-            <WorkspaceProvider>
-              <Shell>
-                <Component {...pageProps} />
-              </Shell>
-            </WorkspaceProvider>
-          )}
-        </AuthGate>
+        {passwordPage ? (
+          <Component {...pageProps} />
+        ) : (
+          <AuthGate>
+            {consent ? (
+              <Component {...pageProps} />
+            ) : (
+              <WorkspaceProvider>
+                <Shell>
+                  <Component {...pageProps} />
+                </Shell>
+              </WorkspaceProvider>
+            )}
+          </AuthGate>
+        )}
         <Notifications />
       </ThemeProvider>
     </ChakraProvider>

@@ -15,6 +15,12 @@ const user = await environment.db.adminUser.create({
     registryPublisher: true,
   },
 });
+await environment.db.adminUser.create({
+  data: {
+    email: "client@example.test",
+    passwordHash: await hashPassword("isolated browser client password"),
+  },
+});
 const project = await environment.platform.saveProject({
   name: "Browser QA",
   slug: "browser-qa",
@@ -74,6 +80,7 @@ const next = spawn(
       ECMS_NEXT_DIST_DIR: ".next-browser",
       API_URL: "http://127.0.0.1:3001",
       NEXT_PUBLIC_API_URL: "",
+      AUTH_PROVIDER: "local",
       PUBLIC_API_URL: "http://127.0.0.1:3001",
       ADMIN_ORIGIN: "http://127.0.0.1:3001",
       DATABASE_URL: environment.databaseUrl,

@@ -22,7 +22,8 @@
     "admin:create": "node --import tsx scripts/create-admin.ts",
     "admin:grant": "node --import tsx scripts/grant-project.ts",
     "storage:migrate": "node --import tsx scripts/migrate-storage.ts",
-    "test:production": "node --import tsx tests/production-smoke.ts"
+    "test:production": "node --import tsx tests/production-smoke.ts",
+    "db:sql-editor": "node --import tsx scripts/generate-supabase-install.ts"
   },
   "keywords": [],
   "author": "",

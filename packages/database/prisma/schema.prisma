@@ -174,6 +174,7 @@ model AdminUser {
   approvals         OperationApproval[]
   id                String              @id @default(uuid())
   email             String              @unique
+  supabaseUserId    String?             @unique
   passwordHash      String
   registryPublisher Boolean             @default(false)
   disabled          Boolean             @default(false)

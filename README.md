@@ -82,3 +82,7 @@ Az integrációs tesztek a helyi PostgreSQL-en kizárólag saját `ecms_test_<uu
 A [MCP_SETUP.md](MCP_SETUP.md) tartalmazza a HTTPS reverse proxy, OAuth-discovery, élettartamok, csatlakoztatás és diagnosztika részleteit. Egyetlen központi API/MCP deployment szolgál ki minden ügyfelet; projekt/ügyfél szerint nincs új szerver.
 
 Élesítéshez tényleges HTTPS-domain és tanúsítvány, tartós PostgreSQL/storage és mentés, helyes origin/Host-proxybeállítás, adminfiókok és tagságok, saját adatforrásadapterek, monitorozás, valamint kiválasztott külső kliensekkel végzett ellenőrzés szükséges. A közös rate limiter PostgreSQL-alapú; Vercelen a privát Supabase Storage biztosítja az immutable tárolást. A teljes deployment- és Claude-útmutató: [PRODUCTION_DEPLOYMENT.md](docs/PRODUCTION_DEPLOYMENT.md). A jelszavas adminazonosítás működik; MFA/SSO, jelszó-visszaállítás és automatikus adatmegőrzési/lejárt-token takarítás nincs beépítve. A pénzügyi nézetek legfeljebb 100 betöltött rekord mintáját összesítik, ezt a UI jelzi; teljes havi riporthoz megbízható, előaggregált fejlesztői adatforrás szükséges.
+
+## Supabase Auth belépés
+
+A Supabase Authentication alatt létrehozott fiókok webes CMS-belépése és az első tulajdonos terminál nélküli aktiválása: [SUPABASE_AUTH_SETUP.md](docs/SUPABASE_AUTH_SETUP.md). Az ügyfelek projektjogai a Projects → Details → Project access panelen kezelhetők.
