@@ -39,9 +39,7 @@ export default function InstallationDetails() {
       overrides: { filePath: string; original: string; modified: string }[];
     }>(base ? `${base}/files` : null);
   const versions = useResource<Version[]>(
-    installation.data
-      ? `/registry/${installation.data.moduleVersion.module.slug}/versions`
-      : null,
+    base ? `${base}/versions` : null,
   );
   const [target, setTarget] = useState(""),
     [file, setFile] = useState(""),
@@ -73,6 +71,7 @@ export default function InstallationDetails() {
       await api(path, method, body);
       installation.refresh();
       sources.refresh();
+      versions.refresh();
       notify(message);
       return true;
     } catch (error) {
@@ -134,11 +133,11 @@ export default function InstallationDetails() {
                     value={target}
                     onChange={setTarget}
                   >
-                    <option value="">Choose a published version</option>
+                    <option value="">Choose a version</option>
                     {versions.data
                       ?.filter(
                         (v) =>
-                          v.status === "PUBLISHED" &&
+                          (v.status === "PUBLISHED" || v.status === "DRAFT") &&
                           v.id !== current.moduleVersion.id,
                       )
                       .map((v) => (

@@ -1460,6 +1460,14 @@ test("private deployment retains records and is inaccessible through the shared 
   await assert.rejects(() => platform.module(slug));
   await assert.rejects(() => platform.install(b.id, { slug, version: installation.moduleVersion.version, configuration: {} }));
   await assert.rejects(() => platform.publish(slug, installation.moduleVersion.version, { approved: true, checksum: installation.moduleVersion.checksum }));
+  await platform.saveRecord(a.id, slug, "contacts", { fullName: "Test", email: "test@example.test", message: "Sample record", status: "new" });
   const again = await platform.deployPrivate(a.id, bundle);
   assert.equal(again.id, installation.id);
+  const updatedBundle = { files: { ...bundle.files, "manifest.json": JSON.stringify({ ...JSON.parse(bundle.files["manifest.json"]), version: "2.0.1" }) } };
+  const updated = await platform.deployPrivate(a.id, updatedBundle);
+  assert.equal(updated.id, installation.id);
+  assert.equal(updated.moduleVersion.version, "2.0.1");
+  assert.equal((await platform.records(a.id, slug, "contacts", { page: 1, limit: 10, q: "", filters: {} })).total, 1);
+  const rolledBack = await platform.update(a.id, installation.id, undefined, true);
+  assert.equal(rolledBack.moduleVersion.version, installation.moduleVersion.version);
 });

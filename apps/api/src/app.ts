@@ -777,6 +777,18 @@ export async function createApp(
     ({ params }) => platform.installation(params.projectId, params.id),
   );
   route(
+    "GET",
+    "/projects/:projectId/installations/:id/versions",
+    schemas(iid),
+    "modules:read",
+    async ({ params }) => {
+      const current = await platform.installation(params.projectId, params.id);
+      const slug = current.moduleVersion.module.slug;
+      const module = await platform.module(slug, db, params.projectId);
+      return module.versions.filter(v => v.status === "PUBLISHED" || (slug.startsWith("private-project-") && v.status === "DRAFT"));
+    },
+  );
+  route(
     "PATCH",
     "/projects/:projectId/installations/:id",
     {

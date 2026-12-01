@@ -86,3 +86,7 @@ A [MCP_SETUP.md](MCP_SETUP.md) tartalmazza a HTTPS reverse proxy, OAuth-discover
 ## Supabase Auth belépés
 
 A Supabase Authentication alatt létrehozott fiókok webes CMS-belépése és az első tulajdonos terminál nélküli aktiválása: [SUPABASE_AUTH_SETUP.md](docs/SUPABASE_AUTH_SETUP.md). Az ügyfelek projektjogai a Projects → Details → Project access panelen kezelhetők.
+
+
+### Egyszerűsített privát modulfolyamat
+A külső AI a `get_module_development_guide` eszközből kapja a formátumot. Validált draft után a `deploy_project_module` jóváhagyás nélkül telepíti vagy frissíti a privát modult. A `install_registry_module` meglévő közös modult telepít, a `change_project_module_version` frissít/visszaállít. Ezekhez továbbra is projektjog és `modules:write` scope szükséges. A megosztott publikálás, végleges rekordtörlés és külső írás jóváhagyásos marad.
