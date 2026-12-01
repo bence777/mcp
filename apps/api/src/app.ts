@@ -138,7 +138,15 @@ export async function createApp(
       );
     if (req.headers.origin && !origins.has(req.headers.origin))
       throw new AppError(403, "ORIGIN_DENIED", "Browser origin is not allowed");
-    if (!req.headers.origin && req.headers["sec-fetch-site"] === "cross-site")
+    // OAuth authorization is intentionally a cross-site top-level GET redirect.
+    // Only this entry point is exempt; consent and all cookie-authenticated
+    // API mutations retain origin and CSRF checks.
+    const oauthNavigation =
+      req.method === "GET" &&
+      req.url.split("?")[0] === "/oauth/authorize" &&
+      req.headers["sec-fetch-mode"] === "navigate" &&
+      req.headers["sec-fetch-dest"] === "document";
+    if (!oauthNavigation && !req.headers.origin && req.headers["sec-fetch-site"] === "cross-site")
       throw new AppError(
         403,
         "ORIGIN_DENIED",
